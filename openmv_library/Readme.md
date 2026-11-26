@@ -1,17 +1,27 @@
 # Running the inference on an OpenMV Cam H7 Plus Dev Board
 
-First clone the [repo](https://github.com/Pneumonia-Detection-using-EdgeML/pneumonia-detection-edgeml).
+Thư mục này chứa mã nguồn và các tệp mô hình TensorFlow Lite để chạy suy luận trực tiếp trên kit camera thông minh **OpenMV Cam H7 Plus** (sử dụng MicroPython và vi điều khiển STM32H7).
 
-Then head over to the [openmv_library directory](https://github.com/Pneumonia-Detection-using-EdgeML/pneumonia-detection-edgeml/tree/main/openmv_library).
+---
 
-To add the model to your OpenMV camera copy the [trained.tflite](https://github.com/Pneumonia-Detection-using-EdgeML/pneumonia-detection-edgeml/blob/main/openmv_library/trained.tflite) and [labels.txt](https://github.com/Pneumonia-Detection-using-EdgeML/pneumonia-detection-edgeml/blob/main/openmv_library/labels.txt) files to the 'OpenMV Cam' volume (like a USB drive).
+## 📁 Danh sách tệp mô hình
 
-Next, open the [ei_image_classification.py](https://github.com/Pneumonia-Detection-EdgeML/pneumonia-detection-edgeml/blob/main/openmv_library/ei_image_classification.py) file in the OpenMV IDE, and press the 'Play' icon to run the script.
+1. **`trained_enhanced_int8.tflite` (618 KB) - [MỚI / KHUYÊN DÙNG]**:
+   - Mô hình huấn luyện tăng cường (Enhanced Transfer Learning) với **MobileNetV2 0.35**.
+   - Áp dụng kỹ thuật tiền xử lý tăng cường y tế (Medical Data Augmentation) và **Label Smoothing (0.1)**.
+   - Lượng tử hóa số nguyên toàn phần (Full Integer INT8), tối ưu hóa dung lượng bộ nhớ SRAM và Flash trên OpenMV.
+2. **`trained.tflite` (733 KB)**:
+   - Mô hình ban đầu của tác giả dự án.
+3. **`labels.txt`**:
+   - 3 nhãn phân loại: `bacteria`, `normal`, `virus`.
+4. **`ei_image_classification.py`**:
+   - Kịch bản MicroPython chạy trên OpenMV IDE, tự động ưu tiên nạp mô hình tăng cường mới `trained_enhanced_int8.tflite` (nếu có trong ổ đĩa).
 
-You will get to see results such as given below  👇
+---
 
-![ScreenHunter_248 Mar  07 22 51](https://user-images.githubusercontent.com/64097541/110289755-e3399a80-800f-11eb-934d-610728bc3596.jpg)
-![ScreenHunter_249 Mar  07 22 51](https://user-images.githubusercontent.com/64097541/110289841-006e6900-8010-11eb-82c0-1b07b6b32203.jpg)
-![ScreenHunter_250 Mar  07 22 51](https://user-images.githubusercontent.com/64097541/110289875-0a906780-8010-11eb-92d9-112874cf0a38.jpg)
+## 🚀 Hướng dẫn nạp vào OpenMV Cam H7 Plus
 
-That's it! You're done! :D
+1. Cắm cáp Micro-USB nối kit **OpenMV Cam H7 Plus** với máy tính (bo mạch sẽ xuất hiện như một ổ đĩa USB `OpenMV Cam`).
+2. Sao chép tệp **`trained_enhanced_int8.tflite`** (hoặc `trained.tflite`) và **`labels.txt`** vào thư mục gốc của ổ đĩa `OpenMV Cam`.
+3. Mở phần mềm **OpenMV IDE**, mở tệp `ei_image_classification.py`.
+4. Nhấn nút **Play (Tam giác xanh)** ở góc dưới bên trái để chạy mô hình và xem hình ảnh chụp kèm chẩn đoán theo thời gian thực.

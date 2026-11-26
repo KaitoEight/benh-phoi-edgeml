@@ -1,0 +1,259 @@
+{
+  "accuracy": 55.55555555555556,
+  "macro_metrics": {
+    "precision": 18.52,
+    "recall": 33.333333333333336,
+    "f1_score": 23.810000000000002
+  },
+  "per_class_metrics": {
+    "bacteria": {
+      "tp": 5,
+      "fp": 4,
+      "fn": 0,
+      "tn": 0,
+      "precision": 55.56,
+      "recall": 100.0,
+      "specificity": 0.0,
+      "f1_score": 71.43,
+      "support": 5
+    },
+    "normal": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 3,
+      "tn": 6,
+      "precision": 0.0,
+      "recall": 0.0,
+      "specificity": 100.0,
+      "f1_score": 0.0,
+      "support": 3
+    },
+    "virus": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "tn": 8,
+      "precision": 0.0,
+      "recall": 0.0,
+      "specificity": 100.0,
+      "f1_score": 0.0,
+      "support": 1
+    }
+  },
+  "confusion_matrix": [
+    [
+      5,
+      0,
+      0
+    ],
+    [
+      3,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0
+    ]
+  ],
+  "all_eval_rows": [
+    {
+      "id": "XR-DEMO-01",
+      "file": "sample_xr01_normal.jpg",
+      "gt": "normal",
+      "pred": "bacteria",
+      "conf": 0.8867,
+      "probs": {
+        "bacteria": 0.8867,
+        "normal": 0,
+        "virus": 0.1133
+      },
+      "is_correct": false,
+      "clinical_type": "Người lớn khỏe mạnh",
+      "clinical_note": "Nhu mô phổi trong sáng, rốn phổi bình thường"
+    },
+    {
+      "id": "XR-DEMO-02",
+      "file": "sample_xr02_bacteria.jpg",
+      "gt": "bacteria",
+      "pred": "bacteria",
+      "conf": 0.793,
+      "probs": {
+        "bacteria": 0.793,
+        "normal": 0,
+        "virus": 0.207
+      },
+      "is_correct": true,
+      "clinical_type": "Viêm phổi do Vi khuẩn",
+      "clinical_note": "Đông đặc phế bào đáy phổi phải (Right lower lobe consolidation)"
+    },
+    {
+      "id": "XR-DEMO-03",
+      "file": "sample_xr03_pediatric.jpg",
+      "gt": "normal",
+      "pred": "bacteria",
+      "conf": 0.8008,
+      "probs": {
+        "bacteria": 0.8008,
+        "normal": 0,
+        "virus": 0.1953
+      },
+      "is_correct": false,
+      "clinical_type": "Nhi khoa bình thường",
+      "clinical_note": "Lồng ngực trẻ nhỏ, có bóng tuyến ức tự nhiên (Thymic shadow)"
+    },
+    {
+      "id": "XR-DEMO-04",
+      "file": "sample_xr04_virus.jpg",
+      "gt": "virus",
+      "pred": "bacteria",
+      "conf": 0.8633,
+      "probs": {
+        "bacteria": 0.8633,
+        "normal": 0,
+        "virus": 0.1367
+      },
+      "is_correct": false,
+      "clinical_type": "Viêm phổi do Virus",
+      "clinical_note": "Thâm nhiễm mô kẽ lan tỏa hai bên phế trường"
+    },
+    {
+      "id": "NIH-000001-1",
+      "file": "000001-1.jpg",
+      "gt": "bacteria",
+      "pred": "bacteria",
+      "conf": 0.8711,
+      "probs": {
+        "bacteria": 0.8711,
+        "normal": 0,
+        "virus": 0.125
+      },
+      "is_correct": true,
+      "clinical_type": "Ca theo dõi NIH (Lần 1)",
+      "clinical_note": "Đám mờ đông đặc nhu mô phổi"
+    },
+    {
+      "id": "NIH-000001-10",
+      "file": "000001-10.jpg",
+      "gt": "bacteria",
+      "pred": "bacteria",
+      "conf": 0.6055,
+      "probs": {
+        "bacteria": 0.6055,
+        "normal": 0.0039,
+        "virus": 0.3906
+      },
+      "is_correct": true,
+      "clinical_type": "Ca theo dõi NIH (Lần 10)",
+      "clinical_note": "Tái khám diễn tiến viêm phổi vi khuẩn"
+    },
+    {
+      "id": "NIH-000001-11",
+      "file": "000001-11.jpg",
+      "gt": "bacteria",
+      "pred": "bacteria",
+      "conf": 0.8555,
+      "probs": {
+        "bacteria": 0.8555,
+        "normal": 0,
+        "virus": 0.1445
+      },
+      "is_correct": true,
+      "clinical_type": "Ca theo dõi NIH (Lần 11)",
+      "clinical_note": "Tái khám theo dõi viêm phổi"
+    },
+    {
+      "id": "USER-NORM-01",
+      "file": "724c3f94-x-quang-phoi-binh-thuong-3.jpg",
+      "gt": "normal",
+      "pred": "bacteria",
+      "conf": 0.8945,
+      "probs": {
+        "bacteria": 0.8945,
+        "normal": 0,
+        "virus": 0.1055
+      },
+      "is_correct": false,
+      "clinical_type": "Phổi người lớn bình thường",
+      "clinical_note": "Ảnh X-quang phòng khám tư nhân có logo Diag góc trên"
+    },
+    {
+      "id": "USER-PNEU-01",
+      "file": "images.jpg",
+      "gt": "bacteria",
+      "pred": "bacteria",
+      "conf": 0.8242,
+      "probs": {
+        "bacteria": 0.8242,
+        "normal": 0.0039,
+        "virus": 0.1719
+      },
+      "is_correct": true,
+      "clinical_type": "Ca viêm phổi kiểm chứng",
+      "clinical_note": "Tổn thương đông đặc đáy phổi điển hình"
+    }
+  ],
+  "misclassified": [
+    {
+      "id": "XR-DEMO-01",
+      "file": "sample_xr01_normal.jpg",
+      "gt": "normal",
+      "pred": "bacteria",
+      "conf": 0.8867,
+      "probs": {
+        "bacteria": 0.8867,
+        "normal": 0,
+        "virus": 0.1133
+      },
+      "is_correct": false,
+      "clinical_type": "Người lớn khỏe mạnh",
+      "clinical_note": "Nhu mô phổi trong sáng, rốn phổi bình thường"
+    },
+    {
+      "id": "XR-DEMO-03",
+      "file": "sample_xr03_pediatric.jpg",
+      "gt": "normal",
+      "pred": "bacteria",
+      "conf": 0.8008,
+      "probs": {
+        "bacteria": 0.8008,
+        "normal": 0,
+        "virus": 0.1953
+      },
+      "is_correct": false,
+      "clinical_type": "Nhi khoa bình thường",
+      "clinical_note": "Lồng ngực trẻ nhỏ, có bóng tuyến ức tự nhiên (Thymic shadow)"
+    },
+    {
+      "id": "XR-DEMO-04",
+      "file": "sample_xr04_virus.jpg",
+      "gt": "virus",
+      "pred": "bacteria",
+      "conf": 0.8633,
+      "probs": {
+        "bacteria": 0.8633,
+        "normal": 0,
+        "virus": 0.1367
+      },
+      "is_correct": false,
+      "clinical_type": "Viêm phổi do Virus",
+      "clinical_note": "Thâm nhiễm mô kẽ lan tỏa hai bên phế trường"
+    },
+    {
+      "id": "USER-NORM-01",
+      "file": "724c3f94-x-quang-phoi-binh-thuong-3.jpg",
+      "gt": "normal",
+      "pred": "bacteria",
+      "conf": 0.8945,
+      "probs": {
+        "bacteria": 0.8945,
+        "normal": 0,
+        "virus": 0.1055
+      },
+      "is_correct": false,
+      "clinical_type": "Phổi người lớn bình thường",
+      "clinical_note": "Ảnh X-quang phòng khám tư nhân có logo Diag góc trên"
+    }
+  ]
+}

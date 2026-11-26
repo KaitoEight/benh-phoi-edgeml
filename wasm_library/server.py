@@ -1,24 +1,37 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 import http.server
-from http.server import HTTPServer, BaseHTTPRequestHandler
-import socketserver
+import os
+import sys
 
 PORT = 8082
 
-Handler = http.server.SimpleHTTPRequestHandler
-
-Handler.extensions_map={
-    '.manifest': 'text/cache-manifest',
-    '.html': 'text/html',
-    '.png': 'image/png',
-    '.jpg': 'image/jpg',
-    '.svg': 'image/svg+xml',
-    '.css': 'text/css',
-    '.js': 'application/x-javascript',
-    '.wasm': 'application/wasm',
-    '': 'application/octet-stream', # Default
+class CustomHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        '.html': 'text/html; charset=utf-8',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.svg': 'image/svg+xml',
+        '.css': 'text/css; charset=utf-8',
+        '.js': 'application/javascript; charset=utf-8',
+        '.wasm': 'application/wasm',
+        '': 'application/octet-stream',
     }
 
-httpd = socketserver.TCPServer(("", PORT), Handler)
+    def end_headers(self):
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+        super().end_headers()
 
-print("serving at port", PORT)
-httpd.serve_forever()
+if __name__ == '__main__':
+    server_address = ("", PORT)
+    httpd = http.server.ThreadingHTTPServer(server_address, CustomHandler)
+    print("=" * 60)
+    print(f" * Serving WASM Library at: http://localhost:{PORT}")
+    print("=" * 60)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nServer stopped.")
+        httpd.server_close()

@@ -1,0 +1,5 @@
+- [x] Manifest dữ liệu có kiểm tra ảnh hợp lệ, ảnh trùng, nhóm bệnh nhân xuyên lớp; kiểm chứng bằng unittest và audit thực tế.
+- [x] Viết pipeline huấn luyện tái lập, trọng số lớp và checkpoint validation; đóng gói Colab theo lựa chọn tiếp theo của người dùng.
+- [x] Đánh giá WASM baseline trên 876 ảnh; chuẩn bị đánh giá Keras/TFLite và kiểm tra cùng manifest.
+- [x] Báo cáo baseline, giới hạn và lệnh chạy; 8 unit test đạt.
+- [ ] Thực thi notebook trên GPU Colab và đo kết quả mô hình mới (bước tiếp theo của người dùng; chưa chạy).

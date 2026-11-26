@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="PulmoLab — Hệ thống nghiên cứu phân loại ảnh X-quang phổi EdgeML / TinyML, xử lý hoàn toàn trên trình duyệt.">
+  <title>PulmoLab · Phân tích X-quang Phổi EdgeML</title>
+  
+  <!-- Typography: Plus Jakarta Sans (Headings), Inter (UI Body), JetBrains Mono (Metrics) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Vendor libraries: TensorFlow.js & TFLite WebAssembly & QRCode -->
+  <script src="vendor/tf.min.js"></script>
+  <script src="vendor/tf-tflite.min.js"></script>
+  <script src="vendor/qrcode.min.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="#studio">
+    <span class="brand-icon">P</span>
+    <div class="brand-info">
+      <span class="brand-title">PulmoLab</span>
+      <span class="brand-meta">EdgeML Clinical AI</span>
+    </div>
+  </a>
+
+  <span class="sidebar-section-label">ĐIỀU HƯỚNG</span>
+  <nav aria-label="Điều hướng chính">
+    <button class="nav active" data-view="studio">
+      <span class="nav-glyph">◫</span>
+      <span class="nav-text">Phân tích ảnh</span>
+    </button>
+    <button class="nav" data-view="history">
+      <span class="nav-glyph">◷</span>
+      <span class="nav-text">Lịch sử phiên</span>
+      <b id="history-count">0</b>
+    </button>
+    <button id="quick-clear-history" class="sidebar-quick-clear" type="button" hidden title="Xóa toàn bộ lịch sử phiên demo">
+      ✕ Xóa nhanh lịch sử phiên
+    </button>
+    <button class="nav" data-view="evaluation">
+      <span class="nav-glyph">▥</span>
+      <span class="nav-text">Kiểm chuẩn mô hình</span>
+    </button>
+    <button class="nav" data-view="about">
+      <span class="nav-glyph">ⓘ</span>
+      <span class="nav-text">Kiến trúc hệ thống</span>
+    </button>
+  </nav>
+
+  <div class="sidebar-bottom">
+    <div class="security-card">
+      <div class="security-status">
+        <span class="status-indicator"></span>
+        <strong>Bảo mật thiết bị biên</strong>
+      </div>
+      <p>Dữ liệu suy luận 100% trong bộ nhớ WebAssembly máy khách. Không gửi hình ảnh qua mạng.</p>
+    </div>
+    <div class="sidebar-version">
+      <span>PHIÊN BẢN v2.0</span>
+      <span class="version-dot">·</span>
+      <span>ACC 80.25%</span>
+    </div>
+  </div>
+</aside>
+
+<div class="shell">
+  <header>
+    <div class="breadcrumbs">
+      <span class="crumb">Đề tài NCKH Kỹ thuật</span>
+      <span class="crumb-sep">/</span>
+      <span class="crumb crumb-current">Phân loại tổn thương phổi EdgeML</span>
+    </div>
+    <div class="header-right">
+      <button class="engine-badge" id="engine-status" role="status" title="Nhấp để tải lại mô hình nếu gặp lỗi">Đang nạp mô hình…</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- VIEW 1: STUDIO (PHÂN TÍCH ẢNH) -->
+    <section id="view-studio" class="view">
+      <div class="page-heading">
+        <div>
+          <span class="section-tag">PHÂN TÍCH X-QUANG</span>
+          <h1>Phân tích ảnh X-quang lồng ngực</h1>
+          <p class="subtitle">Phân loại 3 lớp tổn thương nhu mô phổi: Vi khuẩn, Nhu mô bình thường, và Virus bằng suy luận WebAssembly cục bộ.</p>
+        </div>
+        <div class="heading-badge-wrap">
+          <span class="metric-pill">MobileNetV2 · 80.25% Test Acc</span>
+        </div>
+      </div>
+
+      <!-- Technical Notice Banner (Zero Buzzwords) -->
+      <div class="notice">
+        <div class="notice-prefix">DỮ LIỆU ĐỐI CHỨNG</div>
+        <p>Mô hình MobileNetV2 (α = 0.35) đạt <strong>80.25% Accuracy</strong> và <strong>79.73% Macro F1</strong> trên 876 ảnh test độc lập (tăng +32.65% so với baseline cũ 47.60%). Chia tập theo mã định danh bệnh nhân (Patient-aware split).</p>
+        <button data-view="evaluation" class="text-button">Xem đối chứng chi tiết ↗</button>
+      </div>
+
+      <!-- Model Selector Bar -->
+      <div class="model-selection-bar">
+        <div class="model-select-group">
+          <label for="model-choice">Kiến trúc AI:</label>
+          <select id="model-choice" class="model-dropdown">
+            <option value="mobilenetv2_float32" selected>MobileNetV2 Float32 (80.25% Test Acc — Khuyến nghị)</option>
+            <option value="mobilenetv2_int8">MobileNetV2 INT8 Quantized (51.71% Test Acc — Tối ưu vi điều khiển)</option>
+            <option value="baseline_wasm">Edge Impulse Baseline WASM (47.60% Test Acc — Đối chứng)</option>
+          </select>
+        </div>
+        <div class="model-info-pill" id="model-info-pill">
+          RGB 96×96 · Trực tiếp WebAssembly · Độ trễ ~20 ms
+        </div>
+      </div>
+
+      <div class="workspace">
+        <!-- Panel 1: Image Input -->
+        <article class="image-panel">
+          <div class="panel-heading">
+            <div class="heading-left">
+              <h2>Hình ảnh đầu vào</h2>
+            </div>
+            <span id="image-meta" class="meta-tag">Chưa nạp ảnh</span>
+          </div>
+
+          <!-- Enhanced Preprocessing Suite Controls -->
+          <div class="preprocessing-bar">
+            <div class="prep-header">
+              <span class="prep-kicker">TIỀN XỬ LÝ DỮ LIỆU</span>
+              <span class="prep-status" id="prep-status">Mặc định (Raw CXR)</span>
+            </div>
+            <div class="prep-controls-row">
+              <label class="prep-chip-toggle" title="Cân bằng độ tương phản thích ứng cục bộ (Contrast Limited Adaptive Histogram Equalization)">
+                <input type="checkbox" id="prep-clahe">
+                <span class="prep-chip-btn">CLAHE Tương phản</span>
+              </label>
+              <label class="prep-chip-toggle" title="Tăng cường độ nét viền tổn thương và đường bờ nhu mô (Unsharp Masking)">
+                <input type="checkbox" id="prep-unsharp">
+                <span class="prep-chip-btn">Làm nét viền</span>
+              </label>
+              <label class="prep-chip-toggle" title="Chế độ âm bản PACS chuẩn lâm sàng (Invert Grayscale)">
+                <input type="checkbox" id="prep-invert">
+                <span class="prep-chip-btn">Âm bản PACS</span>
+              </label>
+              <label class="prep-chip-toggle" title="Bảo toàn tỷ lệ giải phẫu học lồng ngực (Letterbox 1:1) — tùy chọn thử nghiệm; mặc định tắt để khớp chuẩn huấn luyện 96×96">
+                <input type="checkbox" id="prep-letterbox">
+                <span class="prep-chip-btn">Bảo toàn 1:1 (Letterbox)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="dropzone" class="viewer">
+            <div id="empty-image">
+              <div class="upload-glyph">⤓</div>
+              <h3>Nạp phim chụp X-quang</h3>
+              <p>Kéo thả tệp hình ảnh vào khung hoặc chọn nguồn đầu vào</p>
+              <div class="empty-actions">
+                <button class="primary" id="choose-file">Chọn từ tệp máy tính</button>
+                <button class="secondary camera-trigger-btn" id="open-camera-btn">Chụp từ Camera</button>
+              </div>
+              <span class="file-hint">Định dạng JPG, PNG, WEBP · Khuyến nghị phim tư thế PA/AP</span>
+            </div>
+            <img id="xray" alt="Ảnh X-quang đang phân tích" hidden>
+            <canvas id="processed-canvas" hidden></canvas>
+            <canvas id="heatmap-canvas" hidden></canvas>
+            <span class="image-corner" id="image-label" hidden>ẢNH ĐẦU VÀO</span>
+            <button id="quick-replace" class="quick-replace-btn" hidden title="Chọn ảnh X-quang khác">↥ Đổi ảnh khác</button>
+            <div class="heatmap-badge" id="heatmap-badge" hidden>VÙNG TỔN THƯƠNG (SALIENCY MAP)</div>
+          </div>
+
+          <!-- Heatmap Controls Toolbar -->
+          <div class="heatmap-controls-bar" id="heatmap-controls-bar" hidden>
+            <div class="heatmap-toggle-wrap">
+              <label class="heatmap-switch">
+                <input type="checkbox" id="toggle-heatmap" checked>
+                <span class="slider"></span>
+              </label>
+              <strong>Bản đồ nhiệt tổn thương (Occlusion Saliency Map)</strong>
+            </div>
+            <div class="opacity-slider-wrap">
+              <span>Độ hiển thị:</span>
+              <input type="range" id="heatmap-opacity" min="20" max="100" value="70">
+              <span id="opacity-label">70%</span>
+            </div>
+          </div>
+
+          <!-- Heatmap Legend & Color Annotations -->
+          <div class="heatmap-legend" id="heatmap-legend">
+            <div class="legend-header">
+              <span class="legend-title"><strong>Thang đo mật độ cản quang & Vùng viêm</strong></span>
+              <span class="legend-status" id="legend-status">Chờ phân tích ảnh</span>
+            </div>
+
+            <div class="legend-gradient-bar">
+              <div class="legend-gradient"></div>
+              <div class="legend-gradient-ticks">
+                <span>0% (Bình thường)</span>
+                <span>25%</span>
+                <span>50%</span>
+                <span>75%</span>
+                <span>100% (Đông đặc cao)</span>
+              </div>
+            </div>
+
+            <div class="legend-grid">
+              <div class="legend-item item-red">
+                <span class="color-dot red-dot"></span>
+                <div class="legend-text">
+                  <strong>Đỏ rực (75% - 100%)</strong>
+                  <p>Ổ đông đặc / Tổn thương phế nang trọng điểm (Consolidation Core)</p>
+                </div>
+              </div>
+              <div class="legend-item item-orange">
+                <span class="color-dot orange-dot"></span>
+                <div class="legend-text">
+                  <strong>Vàng / Cam (50% - 75%)</strong>
+                  <p>Thâm nhiễm phế nang mức độ trung bình (Infiltrates)</p>
+                </div>
+              </div>
+              <div class="legend-item item-green">
+                <span class="color-dot green-dot"></span>
+                <div class="legend-text">
+                  <strong>Xanh lục / Lam (25% - 50%)</strong>
+                  <p>Rìa ngoài tổn thương hoặc thâm nhiễm mô kẽ rải rác</p>
+                </div>
+              </div>
+              <div class="legend-item item-clear">
+                <span class="color-dot clear-dot"></span>
+                <div class="legend-text">
+                  <strong>Không màu / Trong suốt (&lt; 25%)</strong>
+                  <p>Nhu mô phổi thông khí bình thường, bóng tim và xương sườn</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <div class="image-tools">
+            <button id="replace" class="primary replace-btn" disabled>
+              <span class="btn-icon">↥</span> Đổi ảnh khác
+            </button>
+            <button id="camera-reopen" class="secondary">Chụp lại</button>
+            <button id="zoom" class="secondary" disabled>Phóng lớn</button>
+            <button id="toggle-heatmap-btn" class="secondary heatmap-btn" disabled>Bật/Tắt bản đồ nhiệt</button>
+            <span class="tools-privacy-note">Xử lý cục bộ trên trình duyệt</span>
+          </div>
+        </article>
+
+        <!-- Panel 2: Result Panel -->
+        <article class="result-panel">
+          <div class="panel-heading">
+            <h2>Kết quả suy luận</h2>
+            <span class="step-badge" id="active-model-badge">MobileNetV2 · 80.25%</span>
+          </div>
+
+          <div id="result-empty" class="result-empty">
+            <div class="empty-graphic">
+              <span class="target-circle"></span>
+            </div>
+            <h3>Sẵn sàng xử lý</h3>
+            <p>Chọn phim X-quang từ thiết bị hoặc chọn mẫu kiểm thử bên dưới, sau đó bấm <strong>Phân tích ảnh</strong>.</p>
+          </div>
+
+          <!-- OOD Non-Chest X-ray Warning Box -->
+          <div id="ood-warning" class="ood-warning-box" hidden>
+            <div class="ood-header">
+              <span class="ood-icon">!</span>
+              <strong>Kiểm duyệt đầu vào: Ảnh ngoài phân phối X-quang chuẩn</strong>
+            </div>
+            <p id="ood-message"></p>
+            <div class="ood-metrics-row" id="ood-metrics-row"></div>
+            <div class="ood-actions">
+              <button class="primary ood-btn" id="ood-choose-other">Chọn lại ảnh đạt chuẩn</button>
+              <button class="text-button ood-force-btn" id="ood-force-analyze">Vẫn phân tích (Thử nghiệm phản ứng AI) →</button>
+            </div>
+          </div>
+
+          <div id="result" hidden>
+            <div id="ood-result-disclaimer" class="ood-result-disclaimer" hidden>
+              Ảnh đầu vào không đạt thông số chuẩn X-quang lồng ngực. Kết quả dự đoán bên dưới chỉ nhằm mục đích kiểm tra phản ứng của mô hình, không có giá trị phân tích y khoa.
+            </div>
+
+            <div class="result-header-row">
+              <span class="result-kicker">KẾT LUẬN DỰ ĐOÁN HÀNG ĐẦU</span>
+              <span class="result-confidence-tag" id="confidence-tag">ĐỘ TIN CẬY CAO</span>
+            </div>
+
+            <h3 id="top-label"></h3>
+
+            <div class="score-line">
+              <strong id="top-score">--</strong>
+              <div class="score-detail">
+                <span>Xác suất Softmax</span>
+                <small>Phục vụ mục đích nghiên cứu KHKT</small>
+              </div>
+            </div>
+
+            <div class="score-breakdown-title">PHÂN BỐ XÁC SUẤT ĐA LỚP</div>
+            <div id="score-bars"></div>
+
+            <div class="result-meta-grid">
+              <div class="meta-row">
+                <span>Thời gian suy luận:</span>
+                <strong id="latency" class="mono-value">-- ms</strong>
+              </div>
+              <div class="meta-row">
+                <span>Kiến trúc mô hình:</span>
+                <strong id="result-model-name">MobileNetV2 Float32</strong>
+              </div>
+              <div class="meta-row">
+                <span>Tiền xử lý dữ liệu:</span>
+                <strong id="result-prep-info">Mặc định (Raw CXR)</strong>
+              </div>
+            </div>
+
+            <p class="score-note">Phân phối xác suất trực tiếp từ lớp phân loại Softmax, không can thiệp thuật toán chỉnh ngưỡng.</p>
+
+            <!-- Clinical Decision Support (CDS) Recommendations Box -->
+            <div id="clinical-cds-box" class="cds-box" hidden>
+              <div class="cds-header">
+                <span class="cds-kicker">GỢI Ý HỖ TRỢ QUYẾT ĐỊNH LÂM SÀNG (CDS)</span>
+                <span class="cds-level-badge" id="cds-level-badge">THEO DÕI CHUẨN</span>
+              </div>
+              <div id="cds-alert-banner" class="cds-alert-banner" hidden></div>
+              <p id="cds-summary" class="cds-summary"></p>
+              <div class="cds-section-label">CÁC BƯỚC THĂM KHÁM & CẬN LÂM SÀNG KHUYẾN NGHỊ:</div>
+              <ul id="cds-steps-list" class="cds-steps-list"></ul>
+              <p class="cds-disclaimer">Lưu ý: Gợi ý tổng hợp kết hợp xác suất AI và thông tin lâm sàng đầu vào để tham khảo quy trình thăm khám; mọi chỉ định xét nghiệm và điều trị do bác sĩ trực tiếp quyết định.</p>
+            </div>
+          </div>
+
+          <div id="error" role="alert" hidden></div>
+
+          <!-- Clinical Context Intake (Pre-analysis) -->
+          <div class="clinical-intake-box" id="clinical-intake-box">
+            <div class="clinical-intake-header">
+              <div>
+                <span class="prep-kicker">THÔNG TIN LÂM SÀNG (TÙY CHỌN)</span>
+                <small class="clinical-intake-sub">Kết hợp cùng X-quang để gợi ý bước thăm khám phù hợp hơn</small>
+              </div>
+              <button type="button" id="reset-clinical" class="text-button clinical-reset-btn">Đặt lại</button>
+            </div>
+
+            <div class="clinical-grid">
+              <div class="clinical-field">
+                <label for="clin-age">Nhóm độ tuổi</label>
+                <select id="clin-age">
+                  <option value="unknown" selected>Chưa cung cấp</option>
+                  <option value="child_under5">Trẻ nhỏ (&lt; 5 tuổi)</option>
+                  <option value="child_5_15">Trẻ em (5 – 15 tuổi)</option>
+                  <option value="adult">Người lớn (16 – 64 tuổi)</option>
+                  <option value="elderly">Cao tuổi (≥ 65 tuổi)</option>
+                </select>
+              </div>
+              <div class="clinical-field">
+                <label for="clin-sputum">Tình trạng ho / màu đờm</label>
+                <select id="clin-sputum">
+                  <option value="unknown" selected>Chưa cung cấp</option>
+                  <option value="none">Không ho</option>
+                  <option value="dry">Ho khan</option>
+                  <option value="clear">Ho có đờm trắng / trong</option>
+                  <option value="purulent">Đờm vàng / xanh mủ</option>
+                  <option value="bloody">Đờm lẫn máu / gỉ sắt</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="clinical-chips">
+              <label class="prep-chip-toggle">
+                <input type="checkbox" id="clin-fever">
+                <span class="prep-chip-btn">Sốt cao / kéo dài (&gt; 3 ngày)</span>
+              </label>
+              <label class="prep-chip-toggle">
+                <input type="checkbox" id="clin-retractions">
+                <span class="prep-chip-btn chip-danger">Thở rút lõm lồng ngực / Khó thở</span>
+              </label>
+              <label class="prep-chip-toggle">
+                <input type="checkbox" id="clin-chest-pain">
+                <span class="prep-chip-btn">Đau ngực / Mệt lả</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="action-footer">
+            <button id="analyze" class="primary analyze" disabled>Phân tích ảnh <span>→</span></button>
+            <div class="exports">
+              <button id="export-json" class="secondary" disabled>Xuất JSON</button>
+              <button id="print" class="secondary" disabled>Xuất phiếu kết quả PDF</button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Sample Images Section -->
+      <div class="sample-heading">
+        <div>
+          <h2>Mẫu X-quang kiểm thử nhanh</h2>
+          <p>Dữ liệu trích từ tập kiểm thử độc lập 876 ảnh đã qua xác thực nhãn lâm sàng</p>
+        </div>
+      </div>
+      <div class="samples">
+        <button class="sample" data-sample="sample_xr01_normal.jpg">
+          <img src="samples/sample_xr01_normal.jpg" alt="Mẫu 01 - Normal" loading="lazy">
+          <div class="sample-body">
+            <span class="sample-id">MẪU #01 · ĐỐI CHỨNG</span>
+            <strong>Nhu mô phổi bình thường</strong>
+            <span class="sample-meta">Normal · Thông khí đều hai bên</span>
+          </div>
+        </button>
+        <button class="sample" data-sample="sample_xr02_bacteria.jpg">
+          <img src="samples/sample_xr02_bacteria.jpg" alt="Mẫu 02 - Bacteria" loading="lazy">
+          <div class="sample-body">
+            <span class="sample-id">MẪU #02 · BỆNH LÝ</span>
+            <strong>Viêm phổi do vi khuẩn</strong>
+            <span class="sample-meta">Bacteria · Đông đặc thùy phổi</span>
+          </div>
+        </button>
+        <button class="sample" data-sample="sample_xr04_virus.jpg">
+          <img src="samples/sample_xr04_virus.jpg" alt="Mẫu 03 - Virus" loading="lazy">
+          <div class="sample-body">
+            <span class="sample-id">MẪU #03 · BỆNH LÝ</span>
+            <strong>Viêm phổi do virus</strong>
+            <span class="sample-meta">Virus · Thâm nhiễm mô kẽ lan tỏa</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 2: HISTORY (LỊCH SỬ PHIÊN) -->
+    <section id="view-history" class="view" hidden>
+      <div class="page-heading">
+        <div>
+          <span class="section-tag">QUẢN LÝ DỮ LIỆU</span>
+          <h1>Lịch sử các lượt phân tích</h1>
+          <p class="subtitle">Dữ liệu được lưu trong bộ nhớ tạm thời của phiên làm việc. Tự động giải phóng khi đóng trình duyệt.</p>
+        </div>
+        <button id="clear-history" class="secondary danger-outline-btn" disabled>✕ Xóa toàn bộ lịch sử</button>
+      </div>
+      <div class="section-toolbar">
+        <h2 id="history-summary">Chưa ghi nhận lượt phân tích nào</h2>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+
+    <!-- VIEW 3: EVALUATION (ĐÁNH GIÁ MÔ HÌNH) -->
+    <section id="view-evaluation" class="view" hidden>
+      <div class="page-heading">
+        <div>
+          <span class="section-tag">KIỂM ĐỊNH KHOA HỌC</span>
+          <h1>Kiểm định và so sánh đối chứng</h1>
+          <p class="subtitle">Báo cáo đánh giá độc lập trên tập 876 ảnh Test kiểm chuẩn (Patient-aware split, hoàn toàn không rò rỉ ID bệnh nhân).</p>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <article class="metric-card">
+          <span class="metric-title">TẬP TEST ĐỘC LẬP</span>
+          <strong class="metric-number">876</strong>
+          <span class="metric-sub">414 vi khuẩn · 238 bình thường · 224 virus</span>
+        </article>
+        <article class="metric-card metric-card-accent">
+          <span class="metric-title">ACCURACY MOBILENETV2</span>
+          <strong class="metric-number">80.25<em>%</em></strong>
+          <span class="metric-sub">703/876 ca đúng (+32.65% so với baseline)</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-title">MACRO F1-SCORE</span>
+          <strong class="metric-number">79.73<em>%</em></strong>
+          <span class="metric-sub">Balanced Accuracy đạt 79.89%</span>
+        </article>
+      </div>
+
+      <!-- Bảng so sánh 3 mô hình -->
+      <article class="document-panel">
+        <h2>Bảng đối chiếu hiệu năng các cấu hình mô hình</h2>
+        <p>Đánh giá trên cùng tập dữ liệu 876 ảnh test độc lập, không điều chỉnh ngưỡng phân loại Softmax.</p>
+        <div class="table-scroll">
+          <table class="benchmark-table">
+            <thead>
+              <tr>
+                <th>Cấu hình mô hình</th>
+                <th>Kích thước đầu vào</th>
+                <th>Dung lượng</th>
+                <th>Accuracy</th>
+                <th>Macro F1</th>
+                <th>Balanced Acc</th>
+                <th>Đánh giá kỹ thuật</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Edge Impulse WASM</strong></td>
+                <td>160 × 120 (Grayscale)</td>
+                <td>156 KB</td>
+                <td class="mono-value">47.60%</td>
+                <td class="mono-value">22.59%</td>
+                <td class="mono-value">33.85%</td>
+                <td>Mô hình baseline đối chứng cũ; nhận diện 0 ảnh bình thường</td>
+              </tr>
+              <tr>
+                <td><strong>MobileNetV2 INT8</strong></td>
+                <td>96 × 96 (RGB)</td>
+                <td>728 KB</td>
+                <td class="mono-value">51.71%</td>
+                <td class="mono-value">54.90%</td>
+                <td class="mono-value">59.55%</td>
+                <td>Đã lượng tử hóa INT8 đầy đủ cho vi điều khiển nhúng</td>
+              </tr>
+              <tr class="highlight-row">
+                <td><strong>MobileNetV2 Float32</strong></td>
+                <td>96 × 96 (RGB)</td>
+                <td>1.94 MB</td>
+                <td class="mono-value"><strong>80.25%</strong></td>
+                <td class="mono-value"><strong>79.73%</strong></td>
+                <td class="mono-value"><strong>79.89%</strong></td>
+                <td><strong>Mô hình đề xuất chính cho suy luận EdgeML Web</strong></td>
+              </tr>
+              <tr>
+                <td><strong>MobileNetV2 Keras</strong></td>
+                <td>96 × 96 (RGB)</td>
+                <td>3.22 MB</td>
+                <td class="mono-value">80.25%</td>
+                <td class="mono-value">79.73%</td>
+                <td class="mono-value">79.89%</td>
+                <td>Mô hình gốc Keras trước khi chuyển đổi định dạng TFLite</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Ma trận nhầm lẫn -->
+      <article class="document-panel">
+        <h2>Ma trận nhầm lẫn (MobileNetV2 Float32 — 80.25%)</h2>
+        <p>Hàng: Nhãn lâm sàng thực tế · Cột: Nhãn dự đoán từ mô hình học sâu</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Thực tế \ Dự đoán</th>
+                <th>Vi khuẩn (Bacteria)</th>
+                <th>Bình thường (Normal)</th>
+                <th>Virus</th>
+                <th>Tổng mẫu</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1-Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Vi khuẩn (Bacteria)</th>
+                <td class="diagonal">334</td>
+                <td>14</td>
+                <td>66</td>
+                <td class="mono-value">414</td>
+                <td class="mono-value">82.06%</td>
+                <td class="mono-value">80.68%</td>
+                <td class="mono-value">81.36%</td>
+              </tr>
+              <tr>
+                <th>Bình thường (Normal)</th>
+                <td>7</td>
+                <td class="diagonal">219</td>
+                <td>12</td>
+                <td class="mono-value">238</td>
+                <td class="mono-value">90.87%</td>
+                <td class="mono-value">92.02%</td>
+                <td class="mono-value">91.44%</td>
+              </tr>
+              <tr>
+                <th>Virus</th>
+                <td>66</td>
+                <td>8</td>
+                <td class="diagonal">150</td>
+                <td class="mono-value">224</td>
+                <td class="mono-value">65.79%</td>
+                <td class="mono-value">66.96%</td>
+                <td class="mono-value">66.37%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="metric-note-box">
+          <strong>Phân tích lớp Bình thường (Normal):</strong> Đạt Recall 92.02% và Precision 90.87% (219/238 mẫu kiểm thử chính xác). Khắc phục hoàn toàn tình trạng mất cân bằng dữ liệu của mô hình baseline cũ.
+        </div>
+      </article>
+
+      <div class="two-col">
+        <article class="document-panel">
+          <h2>Bộ dữ liệu và phương pháp chia tập</h2>
+          <p>Tập dữ liệu chuẩn hóa gồm 5.825 ảnh X-quang hợp lệ, chia thành 4.074 train, 875 validation và 876 test theo nguyên tắc phân bố bệnh nhân (Patient-aware split).</p>
+          <p>Đã loại bỏ 5.856 tệp rác hệ thống (AppleDouble metadata) và 32 ảnh trùng lặp pixel tuyệt đối trước khi tiến hành chia tập, đảm bảo tính khách quan khoa học.</p>
+        </article>
+        <article class="document-panel">
+          <h2>Quy trình huấn luyện Transfer Learning</h2>
+          <p>Khởi tạo từ trọng số ImageNet của MobileNetV2 (alpha 0.35, 96×96 RGB). Quá trình huấn luyện gồm 2 pha: Warmup 20 epochs (đóng băng backbone) và Fine-tuning 8 epochs kèm Data Augmentation với tốc độ học 1e-5.</p>
+          <p>Checkpoint tối ưu được chọn dựa trên Validation Loss. Tập Test hoàn toàn giữ nguyên độc lập cho đến lần đánh giá cuối cùng.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- VIEW 4: ABOUT (KIẾN TRÚC HỆ THỐNG) -->
+    <section id="view-about" class="view" hidden>
+      <div class="page-heading">
+        <div>
+          <span class="section-tag">TÀI LIỆU KỸ THUẬT</span>
+          <h1>Kiến trúc hệ thống suy luận biên EdgeML</h1>
+          <p class="subtitle">Ứng dụng công nghệ TinyML / EdgeML cho bài toán phân loại hình ảnh y tế trực tiếp tại trình duyệt.</p>
+        </div>
+      </div>
+
+      <!-- System Architecture Block Diagram -->
+      <article class="document-panel">
+        <h2>Sơ đồ khối kiến trúc tổng thể hệ thống</h2>
+        <p>Luồng xử lý khép kín từ kiểm toán huấn luyện chống rò rỉ dữ liệu đến suy luận WebAssembly máy khách và hỗ trợ quyết định lâm sàng (CDS).</p>
+        <div class="arch-diagram-wrap">
+          <svg class="arch-svg" viewBox="0 0 920 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ khối kiến trúc hệ thống PulmoLab EdgeML">
+            <defs>
+              <marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+              </marker>
+              <marker id="arch-arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              </marker>
+            </defs>
+
+            <!-- Zone 1: Offline Training Pipeline -->
+            <rect x="14" y="14" width="892" height="114" rx="8" fill="#f8faf9" stroke="#d7e2dc" stroke-dasharray="5 4"/>
+            <text x="28" y="34" font-size="11" font-weight="700" fill="#0f766e" font-family="JetBrains Mono, monospace">TẦNG 1 · HUẤN LUYỆN &amp; KIỂM TOÁN NGOẠI TUYẾN (TRANSFER LEARNING)</text>
+
+            <rect x="30" y="48" width="185" height="64" rx="6" fill="#ffffff" stroke="#bac8c1"/>
+            <text x="122" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#111a18">Dữ liệu X-quang 3 lớp</text>
+            <text x="122" y="88" text-anchor="middle" font-size="10.5" fill="#53635e">5.825 ảnh hợp lệ (Lọc rác)</text>
+            <text x="122" y="102" text-anchor="middle" font-size="10" fill="#7f908b">SHA256 Dedup + Union-Find</text>
+
+            <line x1="215" y1="80" x2="255" y2="80" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <rect x="258" y="48" width="200" height="64" rx="6" fill="#ffffff" stroke="#bac8c1"/>
+            <text x="358" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#111a18">Chia tập Patient-Aware</text>
+            <text x="358" y="88" text-anchor="middle" font-size="10.5" fill="#53635e">4.074 Train · 875 Val · 876 Test</text>
+            <text x="358" y="102" text-anchor="middle" font-size="10" fill="#15803d">0% rò rỉ ID bệnh nhân</text>
+
+            <line x1="458" y1="80" x2="498" y2="80" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <rect x="501" y="48" width="195" height="64" rx="6" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.4"/>
+            <text x="598" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">MobileNetV2 (α = 0.35)</text>
+            <text x="598" y="88" text-anchor="middle" font-size="10.5" fill="#111a18">RGB 96×96 · Chuẩn hóa [-1, 1]</text>
+            <text x="598" y="102" text-anchor="middle" font-size="10" fill="#53635e">Class Weight + Label Smoothing</text>
+
+            <line x1="696" y1="80" x2="736" y2="80" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <rect x="739" y="48" width="152" height="64" rx="6" fill="#ffffff" stroke="#0f766e"/>
+            <text x="815" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#111a18">Xuất Artifact Biên</text>
+            <text x="815" y="88" text-anchor="middle" font-size="10.5" fill="#0f766e">Float32 (80.25%)</text>
+            <text x="815" y="102" text-anchor="middle" font-size="10" fill="#53635e">INT8 (728 KB) · WASM</text>
+
+            <!-- Connector down from Artifact to Web Runtime -->
+            <path d="M 815 112 L 815 142 L 485 142 L 485 190" fill="none" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <!-- Zone 2: Client-side EdgeML Web Runtime -->
+            <rect x="14" y="154" width="892" height="172" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.5"/>
+            <text x="28" y="174" font-size="11" font-weight="700" fill="#0f766e" font-family="JetBrains Mono, monospace">TẦNG 2 · SUY LUẬN TRỰC TIẾP TRÊN TRÌNH DUYỆT (CLIENT-SIDE WEBASSEMBLY — 100% OFFLINE)</text>
+
+            <rect x="30" y="192" width="168" height="114" rx="6" fill="#f8faf9" stroke="#bac8c1"/>
+            <text x="114" y="216" text-anchor="middle" font-size="12" font-weight="700" fill="#111a18">1. Đầu vào Đa phương thức</text>
+            <text x="114" y="236" text-anchor="middle" font-size="10.5" fill="#53635e">• Phim X-quang (Tệp/Cam)</text>
+            <text x="114" y="253" text-anchor="middle" font-size="10.5" fill="#53635e">• Phiếu lâm sàng nhanh:</text>
+            <text x="114" y="269" text-anchor="middle" font-size="10" fill="#7f908b">Tuổi, Sốt, Màu đờm,</text>
+            <text x="114" y="284" text-anchor="middle" font-size="10" fill="#b91c1c">Rút lõm lồng ngực</text>
+
+            <line x1="198" y1="249" x2="228" y2="249" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <rect x="231" y="192" width="158" height="114" rx="6" fill="#f8faf9" stroke="#bac8c1"/>
+            <text x="310" y="216" text-anchor="middle" font-size="12" font-weight="700" fill="#111a18">2. Kiểm duyệt &amp; Xử lý</text>
+            <text x="310" y="236" text-anchor="middle" font-size="10.5" fill="#b45309">• Cổng lọc OOD (Chặn</text>
+            <text x="310" y="251" text-anchor="middle" font-size="10.5" fill="#b45309">ảnh màu / sai tỷ lệ)</text>
+            <text x="310" y="270" text-anchor="middle" font-size="10" fill="#53635e">• Letterbox 1:1, CLAHE,</text>
+            <text x="310" y="285" text-anchor="middle" font-size="10" fill="#53635e">Unsharp, Âm bản PACS</text>
+
+            <line x1="389" y1="249" x2="419" y2="249" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <rect x="422" y="192" width="176" height="114" rx="6" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.5"/>
+            <text x="510" y="216" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">3. Nhân AI WebAssembly</text>
+            <text x="510" y="236" text-anchor="middle" font-size="10.5" fill="#111a18">• TFLite WASM SIMD</text>
+            <text x="510" y="252" text-anchor="middle" font-size="10" fill="#53635e">(Float32 &amp; INT8 uint8)</text>
+            <text x="510" y="270" text-anchor="middle" font-size="10.5" fill="#111a18">• Web Worker EI WASM</text>
+            <text x="510" y="286" text-anchor="middle" font-size="10" fill="#0f766e">Độ trễ ~8–25 ms · Zero Cloud</text>
+
+            <line x1="598" y1="249" x2="628" y2="249" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arch-arrow)"/>
+
+            <rect x="631" y="192" width="259" height="114" rx="6" fill="#f8faf9" stroke="#0f766e"/>
+            <text x="760" y="215" text-anchor="middle" font-size="12" font-weight="700" fill="#111a18">4. Giải thích XAI &amp; Hỗ trợ Lâm sàng</text>
+            <text x="760" y="235" text-anchor="middle" font-size="10.5" fill="#53635e">• Softmax 3 lớp + Bản đồ nhiệt Occlusion 5×5</text>
+            <text x="760" y="253" text-anchor="middle" font-size="10.5" fill="#0f766e">• Tầng CDS: Khuyến nghị nghe phổi, CRP/WBC,</text>
+            <text x="760" y="269" text-anchor="middle" font-size="10.5" fill="#0f766e">cấy đờm, X-quang nghiêng / CT ngực</text>
+            <text x="760" y="288" text-anchor="middle" font-size="10" fill="#7f908b">• Xuất JSON, Lưu lịch sử &amp; Phiếu PDF kèm QR</text>
+
+            <!-- Zone 3: Embedded Hardware Extension -->
+            <rect x="14" y="344" width="892" height="72" rx="8" fill="#f8faf9" stroke="#d7e2dc" stroke-dasharray="5 4"/>
+            <text x="28" y="364" font-size="11" font-weight="700" fill="#53635e" font-family="JetBrains Mono, monospace">TẦNG 3 · MỞ RỘNG PHẦN CỨNG NHÚNG TINYML (VI ĐIỀU KHIỂN NĂNG LƯỢNG THẤP)</text>
+
+            <rect x="30" y="374" width="405" height="30" rx="5" fill="#ffffff" stroke="#bac8c1"/>
+            <text x="232" y="393" text-anchor="middle" font-size="11" fill="#111a18">OpenMV Cam H7 Plus (MicroPython · TFLite INT8 618–728 KB)</text>
+
+            <rect x="485" y="374" width="405" height="30" rx="5" fill="#ffffff" stroke="#bac8c1"/>
+            <text x="687" y="393" text-anchor="middle" font-size="11" fill="#111a18">Himax WE-1 Dev Board (Firmware C++ Edge Impulse · &lt; 1 mW)</text>
+
+            <line x1="510" y1="306" x2="510" y2="342" stroke="#64748b" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arch-arrow-muted)"/>
+          </svg>
+        </div>
+      </article>
+
+      <article class="document-panel">
+        <h2>Quy trình xử lý tuần tự</h2>
+        <ol class="workflow">
+          <li>
+            <strong>1. Chuẩn hóa hình ảnh tại máy khách:</strong>
+            <p>Trình duyệt trích xuất mảng pixel từ hình ảnh đầu vào, chuyển đổi sang không gian màu RGB và thu phóng về độ phân giải 96×96 pixel bằng thuật toán nội suy song tuyến (Bilinear Interpolation).</p>
+          </li>
+          <li>
+            <strong>2. Thực thi mạng nơ-ron bằng WebAssembly:</strong>
+            <p>Mô hình TFLite được thực thi trực tiếp thông qua nhân tăng tốc WebAssembly SIMD. Không cần card đồ họa máy chủ và hoạt động hoàn toàn độc lập ngoại tuyến (Offline).</p>
+          </li>
+          <li>
+            <strong>3. Bản đồ nhiệt cản quang (Occlusion Saliency):</strong>
+            <p>Thực hiện các lượt che khuất vùng điểm ảnh để đo lường độ suy giảm xác suất dự đoán, kết hợp với mặt nạ phân vùng giải phẫu lồng ngực để làm nổi bật vị trí đông đặc phế nang.</p>
+          </li>
+        </ol>
+
+        <h2>Nguyên tắc bảo vệ dữ liệu y tế (Privacy-by-Design)</h2>
+        <p>100% hình ảnh và dữ liệu chẩn đoán được lưu trữ và xử lý trong RAM máy khách. Không có bất kỳ kết nối mạng nào truyền tải hình ảnh X-quang ra bên ngoài.</p>
+
+        <h2>Tuyên bố miễn trừ trách nhiệm y khoa</h2>
+        <p>Đây là hệ thống phục vụ mục đích nghiên cứu khoa học kỹ thuật. Kết quả từ mô hình chỉ mang tính chất tham khảo, không cấu thành chẩn đoán lâm sàng hay chỉ định điều trị của bác sĩ chuyên khoa chẩn đoán hình ảnh.</p>
+      </article>
+    </section>
+
+    <footer>
+      <span>PulmoLab EdgeML · Đề tài nghiên cứu khoa học kỹ thuật phân loại ảnh X-quang phổi.</span>
+      <span>Hệ thống suy luận biên cục bộ · 2026</span>
+    </footer>
+  </main>
+</div>
+
+<!-- Camera Capture Dialog -->
+<dialog id="camera-dialog" class="camera-dialog">
+  <div class="camera-dialog-header">
+    <div class="camera-title-wrap">
+      <h3>Khung ngắm Camera X-quang</h3>
+      <p>Căn chỉnh phim X-quang vào chính giữa khung ngắm để kết quả chính xác nhất</p>
+    </div>
+    <button id="close-camera" class="secondary close-dialog-btn" type="button">Đóng ✕</button>
+  </div>
+
+  <div class="camera-body">
+    <div class="camera-viewport">
+      <video id="camera-video" playsinline autoplay muted></video>
+      <div class="camera-reticle">
+        <div class="reticle-corner top-left"></div>
+        <div class="reticle-corner top-right"></div>
+        <div class="reticle-corner bottom-left"></div>
+        <div class="reticle-corner bottom-right"></div>
+        <div class="reticle-crosshair"></div>
+        <span class="reticle-guide">KHUNG ĐỊNH VỊ LỒNG NGỰC</span>
+      </div>
+    </div>
+
+    <div class="camera-controls">
+      <div class="camera-select-wrap">
+        <label for="camera-select">Nguồn Camera:</label>
+        <select id="camera-select"></select>
+      </div>
+      <button id="capture-button" class="primary capture-btn" type="button">
+        Chụp ảnh X-quang
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Zoom Dialog -->
+<dialog id="zoom-dialog" class="zoom-dialog">
+  <div class="zoom-dialog-header">
+    <h3>Chi tiết ảnh X-quang</h3>
+    <button id="close-zoom" class="secondary">Đóng ✕</button>
+  </div>
+  <div class="zoom-body">
+    <img id="zoom-image" alt="Ảnh X-quang phóng lớn">
+  </div>
+</dialog>
+
+<!-- Printable Scientific Report -->
+<section id="print-report"></section>
+
+</body>
+</html>

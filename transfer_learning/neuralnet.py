@@ -1,3 +1,5 @@
+import math
+import os
 import tensorflow as tf
 from tensorflow.keras import Model
 from tensorflow.keras.models import Sequential
@@ -7,16 +9,19 @@ from tensorflow.keras.losses import categorical_crossentropy
 
 INPUT_SHAPE = (96, 96, 3)
 
+weights_path = './transfer-learning-weights/keras/mobilenet_v2_weights_tf_dim_ordering_tf_kernels_0.35_96.h5'
+weights_to_use = weights_path if os.path.exists(weights_path) else None
+
 base_model = tf.keras.applications.MobileNetV2(
     input_shape=INPUT_SHAPE, alpha=0.35,
-    weights='./transfer-learning-weights/keras/mobilenet_v2_weights_tf_dim_ordering_tf_kernels_0.35_96.h5',
-    include_top=True
+    weights=weights_to_use,
+    include_top=False
 )
 base_model.trainable = False
 
 model = Sequential()
 model.add(InputLayer(input_shape=INPUT_SHAPE, name='x_input'))
-model.add(Model(inputs=base_model.inputs, outputs=base_model.layers[-3].output))
+model.add(Model(inputs=base_model.inputs, outputs=base_model.layers[-1].output))
 model.add(Dense(16))
 model.add(Dropout(0.1))
 model.add(Flatten())

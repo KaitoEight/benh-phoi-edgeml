@@ -1,16 +1,16 @@
 # Edge Impulse - OpenMV Image Classification Example
 # Modifications by Arijit Das and Zin Kyaw
+# Enhanced for Pneumonia Detection with MobileNetV2 0.35 INT8
 import sensor, image, time, os, tf
 
 sensor.reset()                         # Reset and initialize the sensor.
 sensor.set_pixformat(sensor.GRAYSCALE)    # Set pixel format to RGB565 (or GRAYSCALE)
 sensor.set_framesize(sensor.QVGA)      # Set frame size to QVGA (320x240)
 sensor.set_windowing((240, 240))       # Set 240x240 window.
-#sensor.set_auto_whitebal(True)
-#sensor.set_auto_gain(True)
 sensor.skip_frames(time=1000)          # Let the camera adjust.
 
-net = "trained.tflite"
+# Ưu tiên sử dụng mô hình tăng cường mới (Enhanced INT8), tự động fallback về mô hình gốc
+net = "trained_enhanced_int8.tflite" if "trained_enhanced_int8.tflite" in os.listdir() else "trained.tflite"
 labels = [line.rstrip('\n') for line in open("labels.txt")]
 
 clock = time.clock()
@@ -26,7 +26,6 @@ while(True):
         # This combines the labels and confidence values into a list of tuples
         predictions_list = list(zip(labels, obj.output()))
 
-
         for i in range(len(predictions_list)):
            print("%s = %f" % (predictions_list[i][0], predictions_list[i][1]))
 
@@ -39,6 +38,5 @@ while(True):
            elif predictions_list[i][0] == 'virus' and predictions_list[i][1] > 0.5:
               print("Virus")
               img.draw_string(10,10, "Virus", scale=3, mono_space=False)
-
 
     print(clock.fps(), "fps")
