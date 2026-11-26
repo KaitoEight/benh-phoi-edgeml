@@ -2,7 +2,6 @@
 __pycache__/
 *.pyc
 .keras/
-transfer_learning/runs/
 transfer_learning/raw_dataset_3class/
 transfer_learning/split_dataset_3class/
 TEST/archive/
