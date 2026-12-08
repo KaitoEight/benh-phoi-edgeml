@@ -870,143 +870,171 @@ function turboColormap(val) {
   }
 }
 
+// Run id: bumped whenever the heatmap is hidden/reset so a slow run for an old image never draws.
+let heatmapRunId = 0;
+
+// Soft anatomical prior: two blurred ellipses over the lung fields (relative to the image content).
+function lungPrior(relX, relY) {
+  let p = 0;
+  for (const cx of [0.30, 0.70]) {
+    const d = Math.hypot((relX - cx) / 0.18, (relY - 0.47) / 0.36);
+    p = Math.max(p, Math.min(1, Math.max(0, (1.05 - d) / 0.30)));
+  }
+  return p;
+}
+
+// Separable box blur on an interleaved 96x96xC float buffer (edge-clamped).
+function boxBlur96(src, channels, radius) {
+  const N = 96, tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  const pass = (from, to, horizontal) => {
+    for (let a = 0; a < N; a++) {
+      for (let b = 0; b < N; b++) {
+        for (let c = 0; c < channels; c++) {
+          let s = 0;
+          for (let k = -radius; k <= radius; k++) {
+            const q = Math.min(N - 1, Math.max(0, b + k));
+            const idx = horizontal ? (a * N + q) : (q * N + a);
+            s += from[idx * channels + c];
+          }
+          const o = horizontal ? (a * N + b) : (b * N + a);
+          to[o * channels + c] = s / (2 * radius + 1);
+        }
+      }
+    }
+  };
+  pass(src, tmp, true);
+  pass(tmp, out, false);
+  return out;
+}
+
+// Gaussian blur on a single-channel 96x96 map.
+function gaussBlur96(src, sigma) {
+  const r = Math.ceil(sigma * 3), kernel = [];
+  let ksum = 0;
+  for (let k = -r; k <= r; k++) { const v = Math.exp(-(k * k) / (2 * sigma * sigma)); kernel.push(v); ksum += v; }
+  const N = 96, tmp = new Float32Array(N * N), out = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += kernel[k + r] * src[y * N + Math.min(N - 1, Math.max(0, x + k))];
+    tmp[y * N + x] = s / ksum;
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += kernel[k + r] * tmp[Math.min(N - 1, Math.max(0, y + k)) * N + x];
+    out[y * N + x] = s / ksum;
+  }
+  return out;
+}
+
+/*
+ * Occlusion sensitivity map.
+ * A 20px window (on the 96x96 model input) slides with stride 6 over the lung fields; each window is
+ * replaced by a blurred copy of itself and the model is re-run. The pneumonia evidence lost
+ * (P(bacteria)+P(virus) before minus after) is averaged over all windows covering each pixel.
+ * The map therefore shows where THE MODEL found its evidence — not image brightness.
+ */
 async function generateInflammationHeatmap(imgElement, model, targetClass, scores, originalInputBuffer, contentRect = { dx: 0, dy: 0, nw: 96, nh: 96 }) {
+  const runId = ++heatmapRunId;
   const canvas = $('heatmap-canvas');
-  const w = imgElement.naturalWidth;
-  const h = imgElement.naturalHeight;
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
+  const badge = $('heatmap-badge');
 
   const dx = Math.max(0, Math.min(95, contentRect.dx || 0));
   const dy = Math.max(0, Math.min(95, contentRect.dy || 0));
   const nw = Math.max(1, Math.min(96 - dx, contentRect.nw || 96));
   const nh = Math.max(1, Math.min(96 - dy, contentRect.nh || 96));
 
-  // 1. Extract 96x96 radiographic density directly from the preprocessed tensor sent to the model
-  const workCanvas = document.createElement('canvas');
-  workCanvas.width = 96;
-  workCanvas.height = 96;
-  const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+  const N = 96;
+  const PATCH = Math.max(8, Math.min(20, nw, nh));
+  const STRIDE = 6;
 
-  const density = new Float32Array(96 * 96);
-  for (let i = 0; i < 96 * 96; i++) {
-    const p = i * 3;
-    density[i] = 0.299 * originalInputBuffer[p] + 0.587 * originalInputBuffer[p + 1] + 0.114 * originalInputBuffer[p + 2];
-  }
-
-  // 2. Occlusion Sensitivity Analysis mapped strictly inside the active image contentRect
-  const sensitivityGrid = new Float32Array(5 * 5);
-  const origScore = scores[targetClass];
-
-  const patchRadiusX = Math.max(4, Math.round(nw * 0.145));
-  const patchRadiusY = Math.max(4, Math.round(nh * 0.145));
-
-  for (let gy = 0; gy < 5; gy++) {
-    for (let gx = 0; gx < 5; gx++) {
-      const relX = (gx + 0.5) / 5;
-      const relY = (gy + 0.5) / 5;
-      const cx = Math.floor(dx + relX * nw);
-      const cy = Math.floor(dy + relY * nh);
-
-      // Anatomical lung bounds normalized in [0..1] of contentRect
-      const inX = (relX >= 0.12 && relX <= 0.42) || (relX >= 0.58 && relX <= 0.88);
-      const inY = relY >= 0.16 && relY <= 0.84;
-
-      if (!inX || !inY) {
-        sensitivityGrid[gy * 5 + gx] = 0;
-        continue;
-      }
-
-      // Mask patch with neutral dark lung air density inside contentRect
-      const maskedBuffer = new Float32Array(originalInputBuffer);
-      const yStart = Math.max(dy, cy - patchRadiusY);
-      const yEnd = Math.min(dy + nh, cy + patchRadiusY);
-      const xStart = Math.max(dx, cx - patchRadiusX);
-      const xEnd = Math.min(dx + nw, cx + patchRadiusX);
-
-      for (let py = yStart; py < yEnd; py++) {
-        for (let px = xStart; px < xEnd; px++) {
-          const idx = (py * 96 + px) * 3;
-          maskedBuffer[idx] = 45;
-          maskedBuffer[idx + 1] = 45;
-          maskedBuffer[idx + 2] = 45;
-        }
-      }
-
-      const tensor = createModelInputTensor(maskedBuffer, model);
-      let out = null;
-      try {
-        out = model.predict(tensor);
-        const res = await out.data();
-        const normRes = extractNormalizedScores(res);
-        const maskedScore = normRes[targetClass] || 0;
-        const drop = Math.max(0, origScore - maskedScore);
-        sensitivityGrid[gy * 5 + gx] = drop;
-      } catch (e) {
-        sensitivityGrid[gy * 5 + gx] = 0;
-      } finally {
-        tensor.dispose();
-        if (out && typeof out.dispose === 'function') out.dispose();
-      }
-    }
-  }
-
-  // Normalize sensitivity
-  let maxSens = 0;
-  for (let i = 0; i < sensitivityGrid.length; i++) {
-    if (sensitivityGrid[i] > maxSens) maxSens = sensitivityGrid[i];
-  }
-  const hasSensitivity = maxSens > 1e-6;
-
-  // 3. Combine Model Sensitivity with Radiographic Consolidation inside contentRect
-  const heatmap96 = new Float32Array(96 * 96);
-  let maxVal = 0;
-
+  // Prior over the 96x96 grid, relative to the image content (handles letterbox)
+  const prior = new Float32Array(N * N);
   for (let y = dy; y < dy + nh; y++) {
-    const relY = (y - dy) / nh;
-    const gy = Math.min(4, Math.max(0, relY * 5));
-    const gy0 = Math.floor(gy);
-    const gy1 = Math.min(4, gy0 + 1);
-    const ty = gy - gy0;
-
     for (let x = dx; x < dx + nw; x++) {
-      const relX = (x - dx) / nw;
-      const gx = Math.min(4, Math.max(0, relX * 5));
-      const gx0 = Math.floor(gx);
-      const gx1 = Math.min(4, gx0 + 1);
-      const tx = gx - gx0;
-
-      // Bilinear sample sensitivity
-      const s00 = sensitivityGrid[gy0 * 5 + gx0];
-      const s10 = sensitivityGrid[gy0 * 5 + gx1];
-      const s01 = sensitivityGrid[gy1 * 5 + gx0];
-      const s11 = sensitivityGrid[gy1 * 5 + gx1];
-      const sens = (s00 * (1 - tx) + s10 * tx) * (1 - ty) + (s01 * (1 - tx) + s11 * tx) * ty;
-
-      // Lung anatomical mask normalized to contentRect
-      const inLungX = (relX >= 0.12 && relX <= 0.44) || (relX >= 0.56 && relX <= 0.88);
-      const inLungY = relY >= 0.16 && relY <= 0.85;
-      const lungFactor = inLungX && inLungY ? 1.0 : 0.05;
-
-      // Radiographic opacity
-      const lum = density[y * 96 + x];
-      const opacity = Math.max(0, (lum - 60) / 140);
-
-      // Combined inflammation metric (falls back to opacity-weighted lung mask if model drop is flat)
-      const normSens = hasSensitivity ? (sens / maxSens) : 0;
-      const score = (hasSensitivity ? (0.65 * normSens + 0.35 * opacity) : (0.5 * opacity)) * lungFactor;
-      heatmap96[y * 96 + x] = score;
-      if (score > maxVal) maxVal = score;
+      prior[y * N + x] = lungPrior((x - dx + 0.5) / nw, (y - dy + 0.5) / nh);
     }
   }
 
-  // 4. Render colored RGBA buffer
-  const heatBuffer = wctx.createImageData(96, 96);
-  for (let i = 0; i < heatmap96.length; i++) {
-    const val = maxVal > 1e-6 ? heatmap96[i] / maxVal : 0;
-    const [r, g, b, a] = turboColormap(val);
+  const blurred = boxBlur96(originalInputBuffer, 3, 12);
+  const positions = (start, len) => {
+    const p = [];
+    for (let v = start; v < start + len - PATCH; v += STRIDE) p.push(v);
+    p.push(start + len - PATCH);
+    return p;
+  };
+  const windows = [];
+  for (const y0 of positions(dy, nh)) {
+    for (const x0 of positions(dx, nw)) {
+      const c = (y0 + (PATCH >> 1)) * N + (x0 + (PATCH >> 1));
+      if (prior[c] >= 0.05) windows.push([x0, y0]);
+    }
+  }
+
+  badge.textContent = 'ĐANG TÍNH BẢN ĐỒ NHIỆT… 0%';
+  badge.hidden = false;
+
+  const baseNormal = scores.normal;
+  const acc = new Float32Array(N * N);
+  const cnt = new Float32Array(N * N);
+  const masked = new Float32Array(originalInputBuffer.length);
+
+  for (let i = 0; i < windows.length; i++) {
+    const [x0, y0] = windows[i];
+    masked.set(originalInputBuffer);
+    for (let y = y0; y < y0 + PATCH; y++) {
+      for (let x = x0; x < x0 + PATCH; x++) {
+        const p = (y * N + x) * 3;
+        masked[p] = blurred[p];
+        masked[p + 1] = blurred[p + 1];
+        masked[p + 2] = blurred[p + 2];
+      }
+    }
+
+    let drop = 0;
+    const tensor = createModelInputTensor(masked, model);
+    let out = null;
+    try {
+      out = model.predict(tensor);
+      const res = extractNormalizedScores(await out.data());
+      drop = res.normal - baseNormal; // evidence for pneumonia removed by hiding this window
+    } catch (e) {
+      drop = 0;
+    } finally {
+      tensor.dispose();
+      if (out && typeof out.dispose === 'function') out.dispose();
+    }
+    if (runId !== heatmapRunId) return; // image changed / result reset meanwhile
+
+    for (let y = y0; y < y0 + PATCH; y++) {
+      for (let x = x0; x < x0 + PATCH; x++) {
+        acc[y * N + x] += drop;
+        cnt[y * N + x] += 1;
+      }
+    }
+    if (i % 8 === 0) badge.textContent = `ĐANG TÍNH BẢN ĐỒ NHIỆT… ${Math.round((i / windows.length) * 100)}%`;
+  }
+
+  let heat = new Float32Array(N * N);
+  for (let i = 0; i < heat.length; i++) heat[i] = cnt[i] > 0 ? Math.max(0, acc[i] / cnt[i]) : 0;
+  heat = gaussBlur96(heat, 2.5);
+
+  let maxVal = 0;
+  for (let i = 0; i < heat.length; i++) {
+    heat[i] *= prior[i];
+    if (heat[i] > maxVal) maxVal = heat[i];
+  }
+  // Absolute floor: a 1–2% probability change is not stretched into a bright red hotspot.
+  const scale = Math.max(maxVal, 0.05);
+  const focused = maxVal >= 0.02;
+
+  // Render colored RGBA at 96x96
+  const workCanvas = document.createElement('canvas');
+  workCanvas.width = N;
+  workCanvas.height = N;
+  const wctx = workCanvas.getContext('2d');
+  const heatBuffer = wctx.createImageData(N, N);
+  for (let i = 0; i < heat.length; i++) {
+    const [r, g, b, a] = turboColormap(heat[i] / scale);
     const p = i * 4;
     heatBuffer.data[p] = r;
     heatBuffer.data[p + 1] = g;
@@ -1015,36 +1043,45 @@ async function generateInflammationHeatmap(imgElement, model, targetClass, score
   }
   wctx.putImageData(heatBuffer, 0, 0);
 
-  // 5. Crop exact contentRect (dx, dy, nw, nh) and draw aligned onto full-resolution image canvas
+  // Map the content rect of the model input back onto the full-resolution image
+  const w = imgElement.naturalWidth;
+  const h = imgElement.naturalHeight;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.filter = 'blur(12px)';
+  ctx.filter = `blur(${Math.max(2, Math.round(Math.max(w, h) / 80))}px)`;
   ctx.drawImage(workCanvas, dx, dy, nw, nh, 0, 0, w, h);
   ctx.filter = 'none';
 
-  // 7. Reveal UI controls
   canvas.hidden = false;
-  const opacityVal = $('heatmap-opacity').value / 100;
-  canvas.style.opacity = opacityVal;
+  canvas.style.opacity = $('heatmap-opacity').value / 100;
 
-  $('heatmap-badge').textContent = targetClass === 'bacteria'
-    ? 'VÙNG ĐÔNG ĐẶC VI KHUẨN (SALIENCY MAP)'
-    : 'VÙNG THÂM NHIỄM VIRUS (SALIENCY MAP)';
-  $('heatmap-badge').hidden = false;
+  badge.textContent = !focused
+    ? 'MÔ HÌNH KHÔNG KHU TRÚ VÙNG RÕ RỆT'
+    : (targetClass === 'bacteria'
+      ? 'VÙNG MÔ HÌNH DỰA VÀO · VI KHUẨN (OCCLUSION MAP)'
+      : 'VÙNG MÔ HÌNH DỰA VÀO · VIRUS (OCCLUSION MAP)');
+  badge.hidden = false;
   $('heatmap-controls-bar').hidden = false;
   $('toggle-heatmap').checked = true;
 
   const statusEl = $('legend-status');
   if (statusEl) {
     statusEl.className = targetClass === 'bacteria' ? 'legend-status active-bacteria' : 'legend-status active-virus';
-    statusEl.textContent = targetClass === 'bacteria'
-      ? 'Vùng đông đặc phế nang (Bacteria)'
-      : 'Thâm nhiễm mô kẽ lan tỏa (Virus)';
+    statusEl.textContent = !focused
+      ? 'Bằng chứng phân bố rải rác — không có vùng nào ảnh hưởng mạnh tới kết quả'
+      : (targetClass === 'bacteria'
+        ? 'Vùng đông đặc phế nang (Bacteria)'
+        : 'Thâm nhiễm mô kẽ lan tỏa (Virus)');
   }
   updateControls();
 }
 
 function hideHeatmap() {
+  heatmapRunId++;
   $('heatmap-canvas').hidden = true;
   $('heatmap-badge').hidden = true;
   $('heatmap-controls-bar').hidden = true;
